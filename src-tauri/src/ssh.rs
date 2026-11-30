@@ -61,6 +61,10 @@ pub async fn set_inform(
     inform_url: &str,
     custom_password: Option<&str>,
 ) -> Result<String, SshError> {
+    // The URL is put into a shell command on the AP: only the expected shape is allowed.
+    if !crate::validate::is_valid_inform_url(inform_url) {
+        return Err(SshError::Other(format!("Refusing unexpected inform URL: {:?}", inform_url)));
+    }
     let password = custom_password.unwrap_or(DEFAULT_PASSWORD);
 
     log::info!("Connecting to {} via SSH...", ip);
@@ -150,6 +154,7 @@ pub async fn set_inform(
 
     // Read response
     let mut output = String::new();
+    let mut exit_status: Option<u32> = None;
     while let Some(msg) = channel.wait().await {
         match msg {
             ChannelMsg::Data { data } => {
@@ -158,8 +163,9 @@ pub async fn set_inform(
             ChannelMsg::ExtendedData { data, .. } => {
                 output.push_str(&String::from_utf8_lossy(&data));
             }
-            ChannelMsg::ExitStatus { exit_status } => {
-                log::info!("set-inform exit status: {}", exit_status);
+            ChannelMsg::ExitStatus { exit_status: code } => {
+                log::info!("set-inform exit status: {}", code);
+                exit_status = Some(code);
             }
             _ => {}
         }
@@ -167,15 +173,5 @@ pub async fn set_inform(
 
     log::info!("set-inform output: {}", output.trim());
 
-    // The set-inform command typically outputs something like:
-    // "Adoption request sent to http://...  Firmware 'BZ.xxx.vX.X.X.xxx.xxx'  AP-ID[...]"
-    // Any output without "error" is generally success
-    if output.to_lowercase().contains("error") && !output.to_lowercase().contains("inform") {
-        return Err(SshError::CommandFailed(format!(
-            "set-inform returned an error: {}",
-            output.trim()
-        )));
-    }
-
-    Ok(output.trim().to_string())
+    crate::inform_result::interpret(&output, exit_status).map_err(SshError::CommandFailed)
 }
