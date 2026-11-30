@@ -61,6 +61,10 @@ pub async fn set_inform(
     inform_url: &str,
     custom_password: Option<&str>,
 ) -> Result<String, SshError> {
+    // The URL is put into a shell command on the AP: only the expected shape is allowed.
+    if !crate::validate::is_valid_inform_url(inform_url) {
+        return Err(SshError::Other(format!("Refusing unexpected inform URL: {:?}", inform_url)));
+    }
     let password = custom_password.unwrap_or(DEFAULT_PASSWORD);
 
     log::info!("Connecting to {} via SSH...", ip);

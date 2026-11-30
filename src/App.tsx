@@ -125,37 +125,23 @@ export default function App() {
     await doScan(0);
   };
 
-  const handleAdopt = async (device: Device) => {
+  // Adopt errors are not caught here: they propagate to DeviceCard, which shows them
+  // on the card and, for an authentication failure, opens the custom-password prompt.
+  const adopt = async (device: Device, customPassword: string | null) => {
     if (!siteInfo) return;
     setError(null);
-    try {
-      await invoke<AdoptResult>("adopt_device", {
-        ip: device.ip,
-        informUrl: siteInfo.informUrl,
-        customPassword: null,
-      });
-      setConnected(device);
-      setState("complete");
-    } catch (err) {
-      setError(String(err));
-    }
+    await invoke<AdoptResult>("adopt_device", {
+      ip: device.ip,
+      informUrl: siteInfo.informUrl,
+      customPassword,
+    });
+    setConnected(device);
+    setState("complete");
   };
 
-  const handleAdoptWithPassword = async (device: Device, password: string) => {
-    if (!siteInfo) return;
-    setError(null);
-    try {
-      await invoke<AdoptResult>("adopt_device", {
-        ip: device.ip,
-        informUrl: siteInfo.informUrl,
-        customPassword: password,
-      });
-      setConnected(device);
-      setState("complete");
-    } catch (err) {
-      setError(String(err));
-    }
-  };
+  const handleAdopt = (device: Device) => adopt(device, null);
+
+  const handleAdoptWithPassword = (device: Device, password: string) => adopt(device, password);
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">

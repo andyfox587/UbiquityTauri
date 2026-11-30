@@ -49,14 +49,22 @@ impl std::fmt::Display for ApiError {
 /// Validate a setup code against the VivaSpot API.
 /// Returns the inform URL and site metadata on success.
 pub async fn validate_setup_code(code: &str) -> Result<SetupCodeResponse, ApiError> {
+    let code = crate::validate::normalize_setup_code(code).ok_or_else(|| {
+        ApiError::InvalidCode(
+            "That isn't a setup code. It looks like VS-7K2M: find it on the Connect your WiFi page of your VivaSpot dashboard."
+                .to_string(),
+        )
+    })?;
+
     let api_base = std::env::var("VIVASPOT_API_URL").unwrap_or_else(|_| DEFAULT_API_BASE.to_string());
-    let url = format!("{}/api/setup-code?code={}", api_base, code);
+    let url = format!("{}/api/setup-code", api_base.trim_end_matches('/'));
 
     log::info!("Validating setup code: {}", code);
 
     let client = reqwest::Client::new();
     let response = client
         .get(&url)
+        .query(&[("code", code.as_str())])
         .timeout(std::time::Duration::from_secs(10))
         .send()
         .await
@@ -76,8 +84,26 @@ pub async fn validate_setup_code(code: &str) -> Result<SetupCodeResponse, ApiErr
             .await
             .map_err(|e| ApiError::Other(format!("Failed to parse response: {}", e)))?;
 
+        // The inform URL goes into a command run on the access point: refuse anything
+        // that isn't plainly http(s)://host[:port]/inform.
+        if !crate::validate::is_valid_inform_url(&data.inform_url) {
+            log::warn!("Server sent an unexpected inform URL: {:?}", data.inform_url);
+            return Err(ApiError::Other(
+                "VivaSpot sent an address this app doesn't recognise. Please call VivaSpot support."
+                    .to_string(),
+            ));
+        }
+
         log::info!("Setup code valid — site: {}, inform URL: {}", data.site_name, data.inform_url);
         Ok(data)
+    } else if response.status().as_u16() == 429 {
+        // Too many tries: show the server's message (it says how long to wait).
+        let msg = response
+            .json::<SetupCodeError>()
+            .await
+            .map(|e| e.error)
+            .unwrap_or_else(|_| "Too many tries. Wait a few minutes and try again.".to_string());
+        Err(ApiError::Other(msg))
     } else if response.status().as_u16() == 404 {
         let err: SetupCodeError = response
             .json()

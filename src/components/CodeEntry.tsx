@@ -47,7 +47,8 @@ export default function CodeEntry({ onSubmit, error, initialCode }: CodeEntryPro
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     // Auto-format: uppercase, allow VS- prefix
     let value = e.target.value.toUpperCase();
-    // Auto-add VS- prefix if user types just the code part
+    // Auto-add VS- prefix if user types just the code part.
+    // Codes are VS- plus 4 characters (dashboard) or 6 (older wizard); the app checks the shape.
     if (value.length === 4 && !value.startsWith("VS-")) {
       value = "VS-" + value;
     }
@@ -84,7 +85,7 @@ export default function CodeEntry({ onSubmit, error, initialCode }: CodeEntryPro
           onChange={handleChange}
           placeholder="VS-XXXX"
           className="w-full text-center text-3xl font-mono font-bold tracking-widest py-4 px-6 border-2 border-gray-300 rounded-xl focus:border-vivaspot-primary focus:outline-none transition-colors bg-white"
-          maxLength={7}
+          maxLength={9}
           autoFocus
           disabled={loading}
         />

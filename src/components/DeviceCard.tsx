@@ -13,8 +13,9 @@ interface Device {
 
 interface DeviceCardProps {
   device: Device;
-  onAdopt: () => void;
-  onAdoptWithPassword: (password: string) => void;
+  /** Rejects with the error text when adoption fails. */
+  onAdopt: () => Promise<void>;
+  onAdoptWithPassword: (password: string) => Promise<void>;
 }
 
 export default function DeviceCard({
